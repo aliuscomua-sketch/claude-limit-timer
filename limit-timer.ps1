@@ -12,10 +12,12 @@ if ($Lang -eq 'auto') {
 }
 $T = if ($Lang -eq 'uk') {
     @{ close = 'Закрити'; title = 'Ліміт Claude'; prompt = 'Витрачено за тиждень, % (з вікна Plan usage limits):'
-       day = 'д'; pace = 'норма'; enter = '2x клік: ввести'; reset = 'Обнулення'; hint = 'Подвійний клік - оновити %.'; culture = 'uk-UA' }
+       day = 'д'; pace = 'норма'; enter = '2x клік: ввести'; reset = 'Обнулення'; hint = 'Подвійний клік - оновити %.'; culture = 'uk-UA'
+       hour = 'г'; ago = 'тому'; stale = 'Відсоток застарів, оновлено' }
 } else {
     @{ close = 'Close'; title = 'Claude limit'; prompt = 'Used this week, % (from Plan usage limits):'
-       day = 'd'; pace = 'pace'; enter = 'double-click: enter'; reset = 'Resets'; hint = 'Double-click to update %.'; culture = 'en-US' }
+       day = 'd'; pace = 'pace'; enter = 'double-click: enter'; reset = 'Resets'; hint = 'Double-click to update %.'; culture = 'en-US'
+       hour = 'h'; ago = 'ago'; stale = 'Percentage is out of date, updated' }
 }
 Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
@@ -111,22 +113,32 @@ $update = {
     $elapsed = 1 - ($left.TotalSeconds / (7 * 86400))
     $even = [math]::Round(100 * $elapsed, 1)
     $used = $null
+    $saved = $null
+    $staleTip = ''
     if (Test-Path $usageFile) {
-        # Stale if saved before the previous reset
-        if ((Get-Item $usageFile).LastWriteTime -ge $target.AddDays(-7)) {
+        # Useless if saved before the previous reset
+        $saved = (Get-Item $usageFile).LastWriteTime
+        if ($saved -ge $target.AddDays(-7)) {
             try { $used = [double]::Parse((Get-Content $usageFile -Raw).Trim(), [System.Globalization.CultureInfo]::InvariantCulture) } catch {}
         }
     }
     if ($used -eq $null) {
         $sub.Text = ('{1} {0}% · {2}' -f $even, $T.pace, $T.enter)
         $sub.ForeColor = $colDim
+    } elseif (($now - $saved).TotalHours -ge 2) {
+        # Not updated for a while: show the age instead of a difference that may be wrong
+        $age = $now - $saved
+        $ageText = if ($age.TotalDays -ge 1) { '{0}{1}' -f [math]::Floor($age.TotalDays), $T.day } else { '{0}{1}' -f [math]::Floor($age.TotalHours), $T.hour }
+        $sub.Text = ('{0}% ({1} {2}) · {3} {4}%' -f $used, $ageText, $T.ago, $T.pace, $even)
+        $sub.ForeColor = $colDim
+        $staleTip = $T.stale + ' ' + $saved.ToString('dd.MM HH:mm', $culture) + '. '
     } else {
         $d = [math]::Round($used - $even, 1)
         $sign = if ($d -gt 0) { '+' } else { '' }
         $sub.Text = ('{0}% · {4} {1}% · {2}{3}' -f $used, $even, $sign, $d, $T.pace)
         $sub.ForeColor = if ($d -gt 0) { $colBad } else { $colOk }
     }
-    $tip.SetToolTip($sub, $T.reset + ': ' + $target.ToString('ddd dd.MM HH:mm', $culture) + '. ' + $T.hint)
+    $tip.SetToolTip($sub, $staleTip + $T.reset + ': ' + $target.ToString('ddd dd.MM HH:mm', $culture) + '. ' + $T.hint)
     $form.TopMost = $true   # re-assert above the taskbar
     # Windows may push the form up into the working area (display change, explorer restart): snap back onto the taskbar
     if ($script:dragDx -eq $null) {

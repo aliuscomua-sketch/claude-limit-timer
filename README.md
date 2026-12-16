@@ -45,22 +45,23 @@ Parameters: `-ResetDay` (Monday…Sunday), `-ResetHour` (0–23), `-ResetMinute`
 **By hand:** double-click the widget and type the number from the Claude usage popup.
 
 **Automatically:** `fetch-usage.ps1` asks the Claude Code CLI for `/usage` and writes the weekly percentage for the widget.
-It never reads your credentials; the CLI handles its own login. Create a scheduled task that runs it every 10 minutes
-(replace the path with yours):
+It never reads your credentials; the CLI handles its own login. Create a scheduled task that runs it every 30 minutes
+(replace the path with yours; asking more often can get you HTTP 429 from the usage endpoint):
 
 ```
-schtasks /Create /TN "ClaudeLimitUsage" /SC MINUTE /MO 10 /TR "wscript.exe C:\path\to\claude-limit-timer\fetch-usage.vbs" /F
+schtasks /Create /TN "ClaudeLimitUsage" /SC MINUTE /MO 30 /TR "wscript.exe C:\path\to\claude-limit-timer\fetch-usage.vbs" /F
 ```
 
 Remove it with `schtasks /Delete /TN "ClaudeLimitUsage" /F`.
 
-If the CLI does not answer or is not logged in, the last value stays. A value saved before the previous reset is
-ignored, and the widget shows only the pace.
+If the CLI does not answer or is not logged in, the last value stays; once it is over 2 hours old the line turns
+grey and shows its age. After HTTP 429 the script pauses for at least an hour. A value saved before the previous reset
+is ignored, and the widget shows only the pace.
 
 ## Files it writes
 
 All in `%APPDATA%`: `claude-limit-timer.pos` (position), `claude-limit-timer.usage` (percentage),
-`claude-limit-timer.log` (fetch log, only changes).
+`claude-limit-timer.log` (fetch log, only changes), `claude-limit-timer.retry` (pause after HTTP 429).
 
 ## Known limits
 
