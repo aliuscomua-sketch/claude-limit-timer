@@ -1,83 +1,50 @@
-# claude-limit-timer
+# Claude Limit Widget
 
-A tiny Windows 11 taskbar widget for people on a Claude subscription (Claude Code, Claude desktop):
+A small Windows 11 taskbar widget for people on a Claude subscription. It always shows two things:
 
-```
-1d 21:42:07
-32% · pace 72.8% · -40.8
-```
+- how much of the weekly Claude limit is used;
+- how long until the limit resets.
 
-- **Line 1** — time left until your weekly limit resets.
-- **Line 2** — how much of the weekly limit you have used, the even pace for this moment
-  (100% spread over 7 days), and the difference in percentage points.
-  Green: you are under the even pace. Red: you are burning the limit faster than the week goes.
+The bar has a tick at the even pace (100% spread over 7 days). Green: under the pace. Amber: ahead of it.
+Red: 90% or more. Grey: the number is over 2 hours old, its age is shown next to it.
 
-No install, no dependencies: two PowerShell scripts that ship with Windows. Unofficial, not affiliated with Anthropic.
+Click the widget for details: reset date, pace, per-model limits, last update and a refresh button.
+Drag it along the taskbar to move it. Right-click to refresh or close it.
+
+Unofficial, not affiliated with Anthropic. The interface is Ukrainian.
 
 ## Requirements
 
-- Windows 11, taskbar at the bottom.
-- Windows PowerShell 5.1 (built in).
-- For automatic usage updates: [Claude Code](https://claude.com/claude-code) CLI installed and logged in.
-  Without it the widget still works; you type the percentage by hand.
+- Windows 11, taskbar at the bottom of the primary monitor.
+- [Claude Code](https://claude.com/claude-code) CLI, installed and logged in.
 
-## Start
-
-1. Download or clone the repository to any folder.
-2. Double-click `start.vbs`. The widget appears over the free area of the taskbar, on the left.
-3. Drag it left or right to where it fits; the position is remembered. Right-click → Close.
-
-Start with Windows: press `Win+R`, run `shell:startup`, put a shortcut to `start.vbs` there.
-
-## Your reset time
-
-The default is **Friday 12:00** local time. Look at "Resets ..." in the Claude usage popup and, if yours differs,
-edit the launch line in `start.vbs`, adding parameters after `limit-timer.ps1""`:
+## Install
 
 ```
-... -File """ & dir & "\limit-timer.ps1"" -ResetDay Monday -ResetHour 9", 0, False
+powershell -ExecutionPolicy Bypass -File build.ps1
 ```
 
-Parameters: `-ResetDay` (Monday…Sunday), `-ResetHour` (0–23), `-ResetMinute`, `-Lang en|uk|auto`.
+This makes `ClaudeLimitWidget.exe` with the compiler that ships with Windows; nothing to download. Run it.
+To start it with Windows, press `Win+R`, open `shell:startup` and put a shortcut to the exe there.
 
-## Usage percentage
+## How it gets the numbers
 
-**By hand:** double-click the widget and type the number from the Claude usage popup.
+Every 30 minutes the widget runs the CLI command `claude -p "/usage"`. It spends no tokens, and the CLI handles its own
+login: the widget never reads credentials. After a failure it tries again in 5 minutes, after HTTP 429 in an hour or more.
+The reset time comes from the same answer; without one the widget counts to Friday 12:00.
 
-**Automatically:** `fetch-usage.ps1` asks the Claude Code CLI for `/usage` and writes the weekly percentage for the widget.
-It never reads your credentials; the CLI handles its own login. Create a scheduled task that runs it every 30 minutes
-(replace the path with yours; asking more often can get you HTTP 429 from the usage endpoint):
-
-```
-schtasks /Create /TN "ClaudeLimitUsage" /SC MINUTE /MO 30 /TR "wscript.exe C:\path\to\claude-limit-timer\fetch-usage.vbs" /F
-```
-
-Remove it with `schtasks /Delete /TN "ClaudeLimitUsage" /F`.
-
-If the CLI does not answer or is not logged in, the last value stays; once it is over 2 hours old the line turns
-grey and shows its age. After HTTP 429 the script pauses for at least an hour. A value saved before the previous reset
-is ignored, and the widget shows only the pace.
-
-## Files it writes
-
-All in `%APPDATA%`: `claude-limit-timer.pos` (position), `claude-limit-timer.usage` (percentage),
-`claude-limit-timer.log` (fetch log, only changes), `claude-limit-timer.retry` (pause after HTTP 429).
+The last answer and the widget position are kept in `data\state.txt`. There is no scheduled task.
 
 ## Known limits
 
-- Tested on one PC: Windows 11, primary monitor, taskbar at the bottom, weekly "all models" limit.
-- The widget is a borderless always-on-top window placed over the taskbar; Windows 11 has no API for real taskbar toolbars.
-  A full-screen app may cover it.
-- `fetch-usage.ps1` parses the English text of `/usage` ("Current week (all models) … % used"). If Claude Code changes
-  that text, automatic updates stop until the pattern is fixed.
-- The interface is English or Ukrainian.
+- Windows 11 has no API for taskbar widgets, so this is a borderless window kept above the taskbar. It hides while a
+  full-screen app is in front.
+- It parses the English text of `/usage`. If Claude Code changes that text, updates stop and the number turns grey.
 
-## Українською
+## Development
 
-Маленький віджет на панелі завдань Windows 11: скільки лишилось до обнулення тижневого ліміту Claude, скільки витрачено
-і чи ви йдете швидше за рівномірний темп (100 % на 7 днів). Запуск — `start.vbs`. Свій день і годину обнулення задайте
-параметрами `-ResetDay` і `-ResetHour` у `start.vbs`. Відсоток вводиться подвійним кліком або оновлюється сам через
-завдання Планувальника Windows (команда вище). Неофіційний інструмент, зроблений у [ProPlat](https://proplat.biz).
+`ClaudeLimitWidget.exe --test <folder> --card` shows the state from `<folder>\state.txt` with the card open and never
+calls the CLI.
 
 ## License
 
